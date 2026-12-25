@@ -1,0 +1,37 @@
+name: NFC verification APK
+on:
+  push:
+    branches: [build/nfc-apk-2bba68c]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 2bba68ca23d1e2a0503905203ebb55919fd8ec35
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build debug APK and test NFC selection
+        env:
+          GIT_ACTOR: ${{ github.actor }}
+          GIT_TOKEN: ${{ github.token }}
+        run: ./gradlew :app:assembleDebug :library:libhook:testDebugUnitTest --tests '*PaymentSessionTest'
+      - name: Verify signature and checksum
+        run: |
+          apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HyperCeiler-NFC-2bba68c
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
