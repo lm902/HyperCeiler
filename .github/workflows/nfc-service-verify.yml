@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: c9230df99b20dbcb4b1875c33f68ebaf820eb673
+          ref: 639d04de43a93fe8c89b4b3ef61b5e53922e3d45
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v5
@@ -24,18 +24,19 @@ jobs:
           GIT_ACTOR: ${{ github.actor }}
           GIT_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD^)" = 85a2a13279dbeca6ed0bb906a6dee9af95072eea
+          test "$(git rev-parse HEAD^)" = c9230df99b20dbcb4b1875c33f68ebaf820eb673
           git merge-base --is-ancestor a4c8ccd1deea40d1c783695dd863a1f8616d5d73 HEAD
           test ! -d library/libhook/src/nfcOnly
+          test -z "$(git grep -l 'nfc_payment_wallet' -- library/core/src/main || true)"
           ./gradlew :app:assembleDebug :library:libhook:testDebugUnitTest --tests '*Payment*Test'
           apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
-          cp "$apk" HyperCeiler-main-full-c9230df.apk
+          cp "$apk" HyperCeiler-main-full-639d04d.apk
           test "$(unzip -p "$apk" META-INF/xposed/java_init.list)" = com.sevtinge.hyperceiler.libhook.base.XposedInitEntry
           unzip -p "$apk" META-INF/xposed/scope.list | grep -Fx 'com.android.nfc'
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
           sha256sum "$apk"
       - uses: actions/upload-artifact@v7
         with:
-          path: HyperCeiler-main-full-c9230df.apk
+          path: HyperCeiler-main-full-639d04d.apk
           archive: false
           if-no-files-found: error
