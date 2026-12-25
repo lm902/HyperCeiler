@@ -4,6 +4,7 @@ package com.sevtinge.hyperceiler.libhook.rules.nfc;
 import static com.sevtinge.hyperceiler.common.utils.NfcPayment.ESE_WALLET;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -80,6 +81,15 @@ public class PaymentSessionTest {
         session.update("org.example", OTHER, List.of("org.example/org.example.A", OTHER), current, writes::add);
         assertEquals(List.of(OTHER), writes);
         assertFalse(session.active());
+    }
+
+    @Test public void recoveryUsesOnlyTheVerifiedPreset() {
+        assertNull(session.verifiedPreset());
+        enter("com.unionpay");
+        assertEquals(ESE_WALLET, session.verifiedPreset());
+        session.update(null, "unknown/Service", List.of(session.verifiedPreset()), current, writes::add);
+        assertEquals(List.of(UNION, ESE_WALLET), writes);
+        assertNull(session.verifiedPreset());
     }
 
     @Test public void failedWriteDoesNotClaimOwnershipOrForgetRestore() {

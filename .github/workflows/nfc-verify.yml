@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 2bba68ca23d1e2a0503905203ebb55919fd8ec35
+          ref: f6aeb892f5297facdce3de9db4df08f7e331a40a
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v5
@@ -29,9 +29,10 @@ jobs:
           apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
           sha256sum "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:)'
+          cp "$apk" HyperCeiler-NFC-f6aeb89.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: HyperCeiler-NFC-2bba68c
-          path: app/build/outputs/apk/debug/*.apk
+          path: HyperCeiler-NFC-f6aeb89.apk
+          archive: false
           if-no-files-found: error
-          compression-level: 0

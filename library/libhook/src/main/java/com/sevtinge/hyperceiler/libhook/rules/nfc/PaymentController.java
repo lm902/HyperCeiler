@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** Keep all NFC binder calls and secure settings I/O outside the activity manager lock. */
-public final class PaymentController implements SharedPreferences.OnSharedPreferenceChangeListener {
+final class PaymentController implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static final String TAG = "HyperCeiler.NfcPayment";
     private final Context context;
     private final SharedPreferences prefs;
@@ -31,7 +31,7 @@ public final class PaymentController implements SharedPreferences.OnSharedPrefer
     private volatile String foreground;
     private volatile boolean closed;
 
-    public PaymentController(Context context, SharedPreferences prefs) {
+    PaymentController(Context context, SharedPreferences prefs) {
         this.context = context;
         this.prefs = prefs;
         services = new PaymentServices(context);
@@ -40,7 +40,7 @@ public final class PaymentController implements SharedPreferences.OnSharedPrefer
         enabled = prefs.getBoolean(NfcPayment.ENABLED, false);
     }
 
-    public void start() {
+    synchronized void start() {
         if (closed) return;
         // Only the module can request the list. No component or setting is accepted from intents.
         context.registerReceiver(query, new IntentFilter(NfcPayment.QUERY),
@@ -51,29 +51,34 @@ public final class PaymentController implements SharedPreferences.OnSharedPrefer
 
     private final BroadcastReceiver query = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (closed || !isOrderedBroadcast() || !NfcPayment.QUERY.equals(intent.getAction())) return;
-            PendingResult reply = goAsync();
-            worker.execute(() -> {
-                try {
-                    String current = services.current();
-                    Bundle data = new Bundle();
-                    data.putStringArrayList(NfcPayment.COMPONENTS, services.options(current));
-                    data.putString(NfcPayment.CURRENT, current);
-                    reply.setResult(Activity.RESULT_OK, null, data);
-                } catch (Exception | LinkageError error) {
-                    Log.w(TAG, "Cannot read NFC payment options", error);
-                } finally {
-                    reply.finish();
-                }
-            });
+            if (!isOrderedBroadcast() || !NfcPayment.QUERY.equals(intent.getAction())) return;
+            synchronized (worker) {
+                if (closed) return;
+                PendingResult reply = goAsync();
+                worker.execute(() -> answer(reply));
+            }
+        }
+
+        private void answer(PendingResult reply) {
+            try {
+                String current = services.current();
+                Bundle data = new Bundle();
+                data.putStringArrayList(NfcPayment.COMPONENTS, services.options(current));
+                data.putString(NfcPayment.CURRENT, current);
+                reply.setResult(Activity.RESULT_OK, null, data);
+            } catch (Exception | LinkageError error) {
+                Log.w(TAG, "Cannot read NFC payment options", error);
+            } finally {
+                reply.finish();
+            }
         }
     };
 
-    public boolean enabled() {
+    boolean enabled() {
         return enabled;
     }
 
-    public void foregroundChanged(String packageName) {
+    void foregroundChanged(String packageName) {
         if (closed || !enabled || Objects.equals(foreground, packageName)) return;
         foreground = packageName;
         schedule();
@@ -88,23 +93,36 @@ public final class PaymentController implements SharedPreferences.OnSharedPrefer
     }
 
     private void schedule() {
-        long version = revision.incrementAndGet();
-        // A short gap with no resumed activity is common during task transitions.
-        worker.schedule(() -> apply(version, true), foreground == null && enabled ? 180 : 50,
-            TimeUnit.MILLISECONDS);
+        synchronized (worker) {
+            if (closed) return;
+            long version = revision.incrementAndGet();
+            // A short gap with no resumed activity is common during task transitions.
+            worker.schedule(() -> apply(version, true), foreground == null && enabled ? 180 : 50,
+                TimeUnit.MILLISECONDS);
+        }
     }
 
     private void apply(long version, boolean retry) {
         if (version != revision.get()) return;
         try {
-            String top = enabled ? foreground : null;
+            String top = !closed && enabled ? foreground : null;
             if (top == null && !session.active()) return;
             String preset = prefs.getString(NfcPayment.PRESET, "");
             String current = services.current();
-            List<String> options = services.options(current);
+            List<String> options;
+            try {
+                options = services.options(current);
+            } catch (Exception | LinkageError unavailable) {
+                // On a persistent NFC outage only restore the previously verified component.
+                String previous = session.verifiedPreset();
+                if (retry || previous == null || !services.installed(previous)) throw unavailable;
+                options = List.of(previous);
+                top = null;
+            }
             if (version != revision.get()) return;
             session.update(top, preset, options, current, target -> {
-                if (version != revision.get()) return false;
+                // The NFC binder call may have blocked while the user changed the default.
+                if (!Objects.equals(current, services.current()) || version != revision.get()) return false;
                 if (!services.write(target)) throw new IllegalStateException("Secure setting write failed");
                 return true;
             });
@@ -117,17 +135,20 @@ public final class PaymentController implements SharedPreferences.OnSharedPrefer
         }
     }
 
-    public void close() {
-        closed = true;
-        enabled = false;
+    synchronized void close() {
+        synchronized (worker) {
+            if (closed) return;
+            closed = true;
+            enabled = false;
+            long version = revision.incrementAndGet();
+            worker.execute(() -> apply(version, false));
+            worker.shutdown();
+        }
         prefs.unregisterOnSharedPreferenceChangeListener(this);
         try {
             context.unregisterReceiver(query);
         } catch (IllegalArgumentException ignored) {
             // The first activity may have arrived just before hot reload.
         }
-        long version = revision.incrementAndGet();
-        worker.execute(() -> apply(version, false));
-        worker.shutdown();
     }
 }
