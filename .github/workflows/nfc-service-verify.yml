@@ -12,51 +12,30 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 85a2a13279dbeca6ed0bb906a6dee9af95072eea
+          ref: c9230df99b20dbcb4b1875c33f68ebaf820eb673
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
-      - name: Verify main base and NFC-only scope, run payment tests
+      - name: Build standard APK and run NFC tests
         env:
           GIT_ACTOR: ${{ github.actor }}
           GIT_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD^)" = 6e19889ee672b95bedac4ff4f817119cb4f816d7
+          test "$(git rev-parse HEAD^)" = 85a2a13279dbeca6ed0bb906a6dee9af95072eea
           git merge-base --is-ancestor a4c8ccd1deea40d1c783695dd863a1f8616d5d73 HEAD
-          ./gradlew -PnfcOnly=true :app:assembleDebug :library:libhook:testDebugUnitTest --tests '*Payment*Test'
+          test ! -d library/libhook/src/nfcOnly
+          ./gradlew :app:assembleDebug :library:libhook:testDebugUnitTest --tests '*Payment*Test'
           apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
-          cp "$apk" HyperCeiler-main-NFC-only-85a2a13.apk
-          unzip -p "$apk" META-INF/xposed/module.prop
-          unzip -p "$apk" META-INF/xposed/scope.list | head -6
-          unzip -p "$apk" META-INF/xposed/java_init.list
-          test "$(unzip -p "$apk" META-INF/xposed/scope.list)" = com.android.nfc
-          test "$(unzip -p "$apk" META-INF/xposed/java_init.list)" = com.sevtinge.hyperceiler.libhook.base.NfcOnlyEntry
-          ! unzip -Z1 "$apk" | grep -Fx 'META-INF/xposed/native_init.list'
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
-          sha256sum "$apk"
-          mv "$apk" "$RUNNER_TEMP/isolated.apk"
-      - uses: actions/upload-artifact@v7
-        with:
-          path: HyperCeiler-main-NFC-only-85a2a13.apk
-          archive: false
-          if-no-files-found: error
-      - name: Verify normal main build
-        env:
-          GIT_ACTOR: ${{ github.actor }}
-          GIT_TOKEN: ${{ github.token }}
-        run: |
-          ./gradlew :app:assembleDebug
-          apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
-          cp "$apk" HyperCeiler-main-full-85a2a13.apk
+          cp "$apk" HyperCeiler-main-full-c9230df.apk
           test "$(unzip -p "$apk" META-INF/xposed/java_init.list)" = com.sevtinge.hyperceiler.libhook.base.XposedInitEntry
-          unzip -p "$apk" META-INF/xposed/scope.list | grep -Fx 'system'
+          unzip -p "$apk" META-INF/xposed/scope.list | grep -Fx 'com.android.nfc'
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
           sha256sum "$apk"
       - uses: actions/upload-artifact@v7
         with:
-          path: HyperCeiler-main-full-85a2a13.apk
+          path: HyperCeiler-main-full-c9230df.apk
           archive: false
           if-no-files-found: error
