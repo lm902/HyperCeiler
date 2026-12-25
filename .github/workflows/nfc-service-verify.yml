@@ -12,22 +12,23 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 6e19889ee672b95bedac4ff4f817119cb4f816d7
+          ref: 85a2a13279dbeca6ed0bb906a6dee9af95072eea
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
-      - name: Verify main parent and NFC-only scope, run payment tests
+      - name: Verify main base and NFC-only scope, run payment tests
         env:
           GIT_ACTOR: ${{ github.actor }}
           GIT_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD^)" = a4c8ccd1deea40d1c783695dd863a1f8616d5d73
+          test "$(git rev-parse HEAD^)" = 6e19889ee672b95bedac4ff4f817119cb4f816d7
+          git merge-base --is-ancestor a4c8ccd1deea40d1c783695dd863a1f8616d5d73 HEAD
           ./gradlew -PnfcOnly=true :app:assembleDebug :library:libhook:testDebugUnitTest --tests '*Payment*Test'
           apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
-          cp "$apk" HyperCeiler-main-NFC-only-6e19889.apk
+          cp "$apk" HyperCeiler-main-NFC-only-85a2a13.apk
           unzip -p "$apk" META-INF/xposed/module.prop
           unzip -p "$apk" META-INF/xposed/scope.list | head -6
           unzip -p "$apk" META-INF/xposed/java_init.list
@@ -39,7 +40,7 @@ jobs:
           mv "$apk" "$RUNNER_TEMP/isolated.apk"
       - uses: actions/upload-artifact@v7
         with:
-          path: HyperCeiler-main-NFC-only-6e19889.apk
+          path: HyperCeiler-main-NFC-only-85a2a13.apk
           archive: false
           if-no-files-found: error
       - name: Verify normal main build
@@ -49,13 +50,13 @@ jobs:
         run: |
           ./gradlew :app:assembleDebug
           apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
-          cp "$apk" HyperCeiler-main-full-6e19889.apk
+          cp "$apk" HyperCeiler-main-full-85a2a13.apk
           test "$(unzip -p "$apk" META-INF/xposed/java_init.list)" = com.sevtinge.hyperceiler.libhook.base.XposedInitEntry
           unzip -p "$apk" META-INF/xposed/scope.list | grep -Fx 'system'
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
           sha256sum "$apk"
       - uses: actions/upload-artifact@v7
         with:
-          path: HyperCeiler-main-full-6e19889.apk
+          path: HyperCeiler-main-full-85a2a13.apk
           archive: false
           if-no-files-found: error
