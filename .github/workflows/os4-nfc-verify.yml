@@ -1,0 +1,58 @@
+name: Verify OS4 NFC switching
+on:
+  push:
+    branches: [build/os4-nfc-verify]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 1e8db7cb2c61c12fbea642390166aca3feb0ea42
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Verify NFC-only scope and run payment tests
+        env:
+          GIT_ACTOR: ${{ github.actor }}
+          GIT_TOKEN: ${{ github.token }}
+        run: |
+          ./gradlew -PnfcOnly=true :app:assembleDebug :library:libhook:testDebugUnitTest --tests '*Payment*Test'
+          apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          cp "$apk" HyperCeiler-OS4-NFC-only-1e8db7c.apk
+          unzip -p "$apk" META-INF/xposed/module.prop
+          test "$(unzip -p "$apk" META-INF/xposed/scope.list)" = com.android.nfc
+          test "$(unzip -p "$apk" META-INF/xposed/java_init.list)" = com.sevtinge.hyperceiler.libhook.base.NfcOnlyEntry
+          ! unzip -Z1 "$apk" | grep -Fx 'META-INF/xposed/native_init.list'
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
+          sha256sum "$apk"
+          mv "$apk" "$RUNNER_TEMP/isolated.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: HyperCeiler-OS4-NFC-only-1e8db7c.apk
+          archive: false
+          if-no-files-found: error
+      - name: Verify normal OS4 build
+        env:
+          GIT_ACTOR: ${{ github.actor }}
+          GIT_TOKEN: ${{ github.token }}
+        run: |
+          ./gradlew :app:assembleDebug
+          apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          cp "$apk" HyperCeiler-OS4-full-1e8db7c.apk
+          test "$(unzip -p "$apk" META-INF/xposed/java_init.list)" = com.sevtinge.hyperceiler.libhook.base.XposedInitEntry
+          unzip -p "$apk" META-INF/xposed/scope.list | grep -Fx 'system'
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: HyperCeiler-OS4-full-1e8db7c.apk
+          archive: false
+          if-no-files-found: error
