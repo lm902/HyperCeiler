@@ -55,18 +55,20 @@ final class PaymentServices {
             if (value instanceof ComponentName name) components.add(name.flattenToString());
         }
         // Some HyperOS builds add the secure-element wallet in Settings itself.
-        if (knownEseWallet || NfcPayment.ESE_WALLET.equals(current) || hasEseWallet()) {
+        if (NfcPayment.ESE_WALLET.equals(current) || installed(NfcPayment.ESE_WALLET)) {
             knownEseWallet = true;
             components.add(NfcPayment.ESE_WALLET);
         }
         return new ArrayList<>(components);
     }
 
-    private boolean hasEseWallet() {
+    boolean installed(String component) {
+        boolean ese = NfcPayment.ESE_WALLET.equals(component);
+        if (ese && knownEseWallet) return true;
         try {
             return context.getPackageManager().getServiceInfo(
-                ComponentName.unflattenFromString(NfcPayment.ESE_WALLET),
-                PackageManager.ComponentInfoFlags.of(PackageManager.MATCH_SYSTEM_ONLY)).enabled;
+                ComponentName.unflattenFromString(component),
+                PackageManager.ComponentInfoFlags.of(ese ? PackageManager.MATCH_SYSTEM_ONLY : 0)).enabled;
         } catch (PackageManager.NameNotFoundException missing) {
             return false;
         }

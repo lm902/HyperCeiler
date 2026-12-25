@@ -13,6 +13,10 @@ final class PaymentSession {
         return temporary != null;
     }
 
+    String verifiedPreset() {
+        return active() ? restore : null;
+    }
+
     void update(String foreground, String preset, List<String> options, String current,
                 Predicate<String> write) {
         if (active() && !temporary.equals(current)) {
